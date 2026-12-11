@@ -1,0 +1,31 @@
+{
+  "id": "libreoffice",
+  "name": "LibreOffice",
+  "description": "Write and edit documents, spreadsheets and slides with LibreOffice, as agent tools -- only in a working folder you choose (Linux for now).",
+  "command": [
+    "./run.sh"
+  ],
+  "env": {
+    "PORT": "{port}"
+  },
+  "port": 8105,
+  "bind": "127.0.0.1",
+  "match": [
+    "libreoffice_plugin.app"
+  ],
+  "health_path": "/health",
+  "status_path": "/plugin/status",
+  "category": "tools",
+  "icon": "pen",
+  "identity": "single",
+  "maturity": "alpha",
+  "ui": false,
+  "provides": {
+    "tools": {
+      "mcp": "/mcp",
+      "status": "/plugin/status",
+      "gpu": "none",
+      "files": "/files"
+    }
+  }
+}

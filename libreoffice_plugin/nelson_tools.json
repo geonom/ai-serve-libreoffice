@@ -1,0 +1,681 @@
+{
+ "nelson": "0.15.2",
+ "tools": [
+  {
+   "name": "doc_create",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "doc_type": {
+      "type": "string",
+      "enum": [
+       "writer",
+       "calc",
+       "impress",
+       "draw"
+      ],
+      "description": "Type of document to create."
+     },
+     "content": {
+      "type": "string",
+      "description": "Optional initial text content (only for writer documents)."
+     },
+     "path": {
+      "type": "string",
+      "description": "Optional file path to save the document immediately (e.g. C:/Users/me/report.odt). Supported extensions: .docx, .odp, .ods, .odt, .pptx, .xlsx. Tip: use doc_recent to discover valid directory paths on this machine."
+     }
+    },
+    "required": [
+     "doc_type"
+    ]
+   }
+  },
+  {
+   "name": "doc_open",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "file_path": {
+      "type": "string",
+      "description": "Absolute path to the document file."
+     },
+     "read_only": {
+      "type": "boolean",
+      "description": "Open read-only (default false). Opens a document that someone else has locked, without taking the lock."
+     }
+    },
+    "required": [
+     "file_path"
+    ]
+   }
+  },
+  {
+   "name": "doc_info",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "text_read",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "start_index": {
+      "type": "integer",
+      "description": "Starting paragraph index (0-based)."
+     },
+     "locator": {
+      "type": "string",
+      "description": "Locator for start position: 'paragraph:N', 'bookmark:_mcp_x', 'heading_text:Title', etc. Overrides start_index."
+     },
+     "count": {
+      "type": "integer",
+      "description": "Number of paragraphs to read (default 10)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "text_insert",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "paragraph_index": {
+      "type": "integer",
+      "description": "0-based paragraph index."
+     },
+     "locator": {
+      "type": "string",
+      "description": "Locator: 'paragraph:N', 'bookmark:_mcp_x', 'heading_text:Title', etc. Overrides paragraph_index."
+     },
+     "text": {
+      "type": "string",
+      "description": "Text to insert."
+     },
+     "style": {
+      "type": "string",
+      "description": "Paragraph style to apply to the inserted text (e.g. 'Heading 1', 'Text Body')."
+     },
+     "position": {
+      "type": "string",
+      "enum": [
+       "before",
+       "after",
+       "replace"
+      ],
+      "description": "Position relative to the target paragraph (default: 'before')."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  },
+  {
+   "name": "text_replace",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "search": {
+      "type": "string",
+      "description": "Text or regex pattern to find."
+     },
+     "replace": {
+      "type": "string",
+      "description": "Replacement text."
+     },
+     "regex": {
+      "type": "boolean",
+      "description": "Use regular expression (default: false)."
+     },
+     "case_sensitive": {
+      "type": "boolean",
+      "description": "Case-sensitive matching (default: false)."
+     },
+     "replace_all": {
+      "type": "boolean",
+      "description": "Replace all occurrences (default: true). Set to false to replace only the first match."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "search",
+     "replace"
+    ]
+   }
+  },
+  {
+   "name": "table_create",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "rows": {
+      "type": "integer",
+      "description": "Number of rows."
+     },
+     "cols": {
+      "type": "integer",
+      "description": "Number of columns."
+     },
+     "paragraph_index": {
+      "type": "integer",
+      "description": "Paragraph index for insertion point."
+     },
+     "locator": {
+      "type": "string",
+      "description": "Unified locator for insertion point (e.g. 'bookmark:NAME', 'heading_text:Title')."
+     },
+     "position": {
+      "type": "string",
+      "enum": [
+       "before",
+       "after"
+      ],
+      "description": "Insert before or after the target paragraph (default: after)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "rows",
+     "cols"
+    ]
+   }
+  },
+  {
+   "name": "table_write_row",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "table_name": {
+      "type": "string",
+      "description": "The table name."
+     },
+     "row": {
+      "type": "integer",
+      "description": "0-based row index."
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Values for each column (left to right)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "table_name",
+     "row",
+     "values"
+    ]
+   }
+  },
+  {
+   "name": "comment_add",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "content": {
+      "type": "string",
+      "description": "The comment text."
+     },
+     "search_text": {
+      "type": "string",
+      "description": "Anchor the comment to this text, wherever it is: body, table cells, frames, notes, headers."
+     },
+     "occurrence": {
+      "type": "integer",
+      "description": "Which occurrence of search_text to comment (1-based, default 1) — the first may be a table of contents."
+     },
+     "locator": {
+      "type": "string",
+      "description": "Locator: 'paragraph:N', 'bookmark:_mcp_x', 'heading_text:Title', etc."
+     },
+     "paragraph_index": {
+      "type": "integer",
+      "description": "Paragraph index to anchor to (0-based)."
+     },
+     "author": {
+      "type": "string",
+      "description": "Author name shown on the comment. Default: AI."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "content"
+    ]
+   }
+  },
+  {
+   "name": "calc_sheet_overview",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "sheet_name": {
+      "type": "string",
+      "description": "Sheet name (active sheet if omitted)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "calc_read_range",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "range_name": {
+      "type": [
+       "string",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "Cell range(s) (e.g. A1:D10, Sheet1.A1:C5) or list of ranges/cells for non-contiguous areas."
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "cells",
+       "rows"
+      ],
+      "description": "'cells' (default): one object per cell with address, value, formula and type. 'rows': compact — values as rows, formulas listed apart, about ten times smaller; allows 100000 cells per call instead of 20000."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "range_name"
+    ]
+   }
+  },
+  {
+   "name": "calc_write_range",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "start_cell": {
+      "type": "string",
+      "description": "Top-left cell to start writing (e.g. 'A1')."
+     },
+     "values": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number",
+         "boolean",
+         "null"
+        ]
+       }
+      },
+      "description": "2D array of values. Each inner array is a row. Strings starting with '=' are treated as formulas."
+     },
+     "sheet_name": {
+      "type": "string",
+      "description": "Sheet name (active sheet if omitted)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "start_cell",
+     "values"
+    ]
+   }
+  },
+  {
+   "name": "calc_write_formula",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "range_name": {
+      "type": [
+       "string",
+       "array"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "description": "Target range(s) (e.g. A1:A10, B2:D2) or list of ranges/cells for non-contiguous areas."
+     },
+     "formula_or_values": {
+      "type": [
+       "string",
+       "number",
+       "array"
+      ],
+      "description": "Single formula/value for all cells, or array of formulas/values for each cell. Formulas start with '='."
+     },
+     "array": {
+      "type": "boolean",
+      "description": "Enter the formula as an array formula (default: detected from the functions it returns)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "range_name",
+     "formula_or_values"
+    ]
+   }
+  },
+  {
+   "name": "calc_chart",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "list",
+       "info",
+       "create",
+       "edit",
+       "delete"
+      ],
+      "description": "What to do with the chart(s)."
+     },
+     "sheet_name": {
+      "type": "string",
+      "description": "Sheet name (active sheet if omitted)."
+     },
+     "chart_name": {
+      "type": "string",
+      "description": "Chart name (from calc_chart_list)."
+     },
+     "data_range": {
+      "type": "string",
+      "description": "Range for chart data (e.g. A1:B10)"
+     },
+     "chart_type": {
+      "type": "string",
+      "enum": [
+       "bar",
+       "line",
+       "pie",
+       "scatter",
+       "column"
+      ],
+      "description": "Chart type. As in Excel: 'column' draws vertical bars, 'bar' horizontal ones."
+     },
+     "title": {
+      "type": "string",
+      "description": "Chart title"
+     },
+     "position": {
+      "type": "string",
+      "description": "Cell where chart will be placed (e.g. E1)"
+     },
+     "has_header": {
+      "type": "boolean",
+      "description": "Is first row/column a label? Default: true"
+     },
+     "has_legend": {
+      "type": "boolean",
+      "description": "Show the legend (default: yes for more than one series and for pie charts)."
+     },
+     "subtitle": {
+      "type": "string",
+      "description": "New chart subtitle."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  },
+  {
+   "name": "draw_page_list",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "draw_slide_add",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "index": {
+      "type": "integer",
+      "description": "Index where to insert (end if omitted)"
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "draw_placeholder_set",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "Text to set on the placeholder."
+     },
+     "role": {
+      "type": "string",
+      "description": "Placeholder role: 'title', 'subtitle', or 'body'."
+     },
+     "shape_index": {
+      "type": "integer",
+      "description": "Shape index (from draw_placeholder_list)."
+     },
+     "page_index": {
+      "type": "integer",
+      "description": "0-based slide index (active slide if omitted)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  },
+  {
+   "name": "draw_slide_read",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "page_index": {
+      "type": "integer",
+      "description": "0-based slide index (default: active slide)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "image_insert",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "image_path": {
+      "type": "string",
+      "description": "Local file path or URL of the image to insert."
+     },
+     "width_mm": {
+      "type": "integer",
+      "description": "Width in millimetres (default: 120). Aspect ratio is always preserved."
+     },
+     "height_mm": {
+      "type": "integer",
+      "description": "Height in millimetres. Aspect ratio is always preserved."
+     },
+     "max_height_mm": {
+      "type": "integer",
+      "description": "Maximum height in mm for portrait images (default: 160). Prevents tall images from filling an entire page."
+     },
+     "caption": {
+      "type": "boolean",
+      "description": "Add a caption below the image (default: true in Writer). Caption text = description > title > filename."
+     },
+     "title": {
+      "type": "string",
+      "description": "Image title (tooltip text)."
+     },
+     "description": {
+      "type": "string",
+      "description": "Image alt-text / description."
+     },
+     "draw": {
+      "type": "object",
+      "description": "Draw/Impress-specific options",
+      "properties": {
+       "page_index": {
+        "type": "integer",
+        "description": "0-based page index (active page if omitted)."
+       },
+       "x": {
+        "type": "integer",
+        "description": "X position in 1/100 mm (centered if omitted)."
+       },
+       "y": {
+        "type": "integer",
+        "description": "Y position in 1/100 mm (centered if omitted)."
+       }
+      }
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "image_path"
+    ]
+   }
+  },
+  {
+   "name": "doc_save",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "File path for first save of an unsaved document (absolute path, e.g. C:/Users/me/report.odt). Ignored if the document already has a file location."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  },
+  {
+   "name": "doc_save_as",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "target_path": {
+      "type": "string",
+      "description": "Absolute file path to save to."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "target_path"
+    ]
+   }
+  },
+  {
+   "name": "doc_export_pdf",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "description": "Output PDF file path (absolute)."
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "path"
+    ]
+   }
+  },
+  {
+   "name": "doc_close",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": []
+   }
+  }
+ ]
+}
