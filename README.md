@@ -31,7 +31,8 @@ Then switch the tools on under *Access & API → Tools for agents*. In its card,
 `office_create` (a new text, spreadsheet or slides document, optionally with a first text), `office_open`,
 `office_info`, `office_read_text`, `office_add_text`, `office_replace_text`, `office_add_table`, `office_table_row`,
 `office_comment`, `office_sheet_overview`, `office_read_cells`, `office_write_cells`, `office_formula`,
-`office_chart`, `office_slides`, `office_add_slide`, `office_slide_text`, `office_read_slide`,
+`office_chart`, `office_slides`, `office_add_slide` (with a title and text layout), `office_delete_slide`,
+`office_slide_text`, `office_read_slide`,
 `office_insert_image`, `office_save`, `office_save_as`, `office_export_pdf`, `office_close`, plus `office_files`
 (what is in the working folder) and `office_take` (hand on a document, PDF or picture).
 
@@ -52,10 +53,13 @@ them to agents through MCP unless you allow it.
 
 ## State
 
-Tested: which tools pass and how their paths are kept inside the working folder, the settings, the hand-over, and the
-answers against ai-serve's own checks (`pytest`, with a stand-in for LibreOffice; also in CI on Linux and macOS).
-Live on Linux, 2026-12-11: setup, then create, read, save, export to PDF and hand on through the plugin; through the
-assistant (Gemma 4 12B) an invitation as a Word document plus a PDF (the PDF landed in the project; documents were
-handed on only from the next change on), and a .pptx that landed in the project. That three-slide PowerPoint deck did
-not come out complete: the model filled only the title slide and never saved again, so the
-project got the empty first version -- a limit of that model's planning, not of the tools. Not on a Mac.
+Tested: which tools pass and how their paths are kept inside the working folder, the settings, the hand-over, the
+check of written documents, and the answers against ai-serve's own checks (`pytest`, with a stand-in for LibreOffice;
+also in CI on Linux and macOS).
+
+Live on Linux, 2026-12-11: setup, then create, read, save, export to PDF and hand on through the plugin. Through the
+assistant, "a small PowerPoint deck about owls, three slides": the plugin's own check of the saved file (slides
+without text) found two faults of the plugin that no model noticed -- slide texts without a slide number all landed
+on slide 1, and new slides had no title or text field -- both fixed. Afterwards Qwen4-35B-A3B (through Strata)
+produced the three slides with title, text and facts (plus an empty extra slide); Gemma 4 12B filled only the title,
+and the assistant named that under its answer. Not on a Mac.

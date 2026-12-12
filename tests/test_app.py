@@ -48,7 +48,7 @@ def _call(name, args, c=None):
 def test_the_list_is_ours_and_complete_without_starting_libreoffice(office):
     tools = _client().post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()["result"]["tools"]
     names = [t["name"] for t in tools]
-    assert len(names) == 25 and all(n.startswith("office_") for n in names) and office[0].calls == []
+    assert len(names) == 26 and all(n.startswith("office_") for n in names) and office[0].calls == []
     assert not any(t.get("personal") for t in tools)          # its own documents folder: not the owner's data
 
 
@@ -129,7 +129,13 @@ def test_saving_in_place_hands_on_the_active_file_and_changes_remind_to_save(off
         return {"content": [{"type": "text", "text": '{"status": "ok"}'}], "isError": False}
     fake.call = office_call
     c = _client()
-    changed = _call("office_add_slide", {}, c)
-    assert "office_save" in changed["content"][-1]["text"]
+    changed = _call("office_add_slide", {"index": 1}, c)
+    assert "office_save" in changed["content"][-1]["text"] and "office_save" in changed["structuredContent"]["unsaved"]
     saved = _call("office_save", {}, c)["structuredContent"]
     assert saved["name"] == "Folien.pptx" and saved["mime"].endswith("presentationml.presentation")
+
+
+def test_adding_a_slide_sets_its_layout_right_after(office):
+    fake, work = office
+    _call("office_add_slide", {"index": 1})
+    assert fake.calls == [("draw_slide_add", {"index": 1}), ("draw_layout_set", {"page_index": 1, "layout": "text"})]

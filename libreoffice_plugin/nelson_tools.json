@@ -676,6 +676,25 @@
     },
     "required": []
    }
+  },
+  {
+   "name": "draw_slide_delete",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "index": {
+      "type": "integer",
+      "description": "Index of slide to delete"
+     },
+     "_document": {
+      "type": "string",
+      "description": "Optional. Target another document instead of the active one: id:<doc_id>, path:<file>, or title:<frame>."
+     }
+    },
+    "required": [
+     "index"
+    ]
+   }
   }
  ]
 }

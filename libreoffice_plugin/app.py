@@ -9,6 +9,7 @@ documents at all."""
 from __future__ import annotations
 
 import json
+from urllib.parse import unquote
 import os
 import time
 from pathlib import Path
@@ -18,6 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from libreoffice_plugin import tools as T
+from libreoffice_plugin.inspect import german, inspect
 from libreoffice_plugin.office import Office, OfficeError
 from libreoffice_plugin.page_guard import page_problem
 from libreoffice_plugin.policy import Refused, check_folder, resolve, visible
@@ -132,7 +134,13 @@ async def call_tool(name: Any, args: Any) -> Dict[str, Any]:
             return _result({"name": real.name, "mime": mime, "file": {"id": fid, "kept_s": 3600},
                             "source": f"LibreOffice working folder: {real.relative_to(base)}"})
         nelson, nargs = T.rewrite(name, args, base)
+        layout = nargs.pop("_layout", None)
         result = await OFFICE.call(nelson, nargs)
+        if layout and result.get("isError") is not True:
+            set_layout = {"page_index": nargs["index"], "layout": layout}
+            if "_document" in nargs:
+                set_layout["_document"] = nargs["_document"]
+            await OFFICE.call("draw_layout_set", set_layout)
         _state["calls"] += 1
         texts = [_relative(c.get("text", ""), base) for c in result.get("content", []) if c.get("type") == "text"]
         out = {"content": [{"type": "text", "text": t} for t in texts], "isError": result.get("isError") is True}
@@ -148,6 +156,8 @@ async def call_tool(name: Any, args: Any) -> Dict[str, Any]:
             # got an empty presentation
             out["content"].append({"type": "text", "text": "Changed in LibreOffice; the person gets this version "
                                    "only after office_save."})
+            # the same, for the assistant's check before "done" (ai-serve-assistant: assistant/completion.py)
+            out["structuredContent"] = {"unsaved": "call office_save -- the person gets the changes only after saving"}
         if texts and T.T[name][1] == T.READ:
             out["content"].append({"type": "text", "text": UNTRUSTED})
         return out
@@ -159,6 +169,15 @@ async def call_tool(name: Any, args: Any) -> Dict[str, Any]:
         _state["busy"] -= 1
 
 
+def file_url_path(url: str) -> Optional[str]:
+    """A file:// URL as LibreOffice gives it -> the local path. Found in the assistant's evals 2026-12-12: the URL is
+    percent-encoded ("Eulen_Pr%C3%A4sentation.pptx"), so a saved deck with an umlaut in its name was never handed on
+    -- the person would have got the empty first version."""
+    if not isinstance(url, str) or not url.startswith("file://"):
+        return None
+    return unquote(url[len("file://"):])
+
+
 async def _active_file(base: Path) -> Optional[Dict[str, Any]]:
     """The active document's file (Nelson's doc_info), handed on -- for office_save without a path."""
     try:
@@ -166,10 +185,11 @@ async def _active_file(base: Path) -> Optional[Dict[str, Any]]:
         url = json.loads(info["content"][0]["text"]).get("file_url") or ""
     except (OfficeError, ValueError, KeyError, IndexError, TypeError):
         return None
-    if not url.startswith("file://"):
+    local = file_url_path(url)
+    if local is None:
         return None
     try:
-        f = resolve(base, str(Path(url[len("file://"):]).resolve().relative_to(base)))
+        f = resolve(base, str(Path(local).resolve().relative_to(base)))
     except (Refused, ValueError):
         return None
     return _hand_on({"path": str(f)}, base)
@@ -184,8 +204,15 @@ def _hand_on(nargs: Dict[str, Any], base: Path) -> Optional[Dict[str, Any]]:
     mime = HAND_ON.get(f.suffix.lower())
     if mime is None or not f.is_file() or f.stat().st_size > MAX_HAND_ON:
         return None
-    return {"name": f.name, "mime": mime, "file": {"id": STORE.put(f.name, mime, f.read_bytes()), "kept_s": 3600},
-            "source": f"LibreOffice working folder: {f.relative_to(base)}"}
+    out = {"name": f.name, "mime": mime, "file": {"id": STORE.put(f.name, mime, f.read_bytes()), "kept_s": 3600},
+           "source": f"LibreOffice working folder: {f.relative_to(base)}"}
+    facts, problems = inspect(f)          # looked into without a model: slides without text, an empty document
+    if facts:
+        out["facts"] = facts
+    if problems:
+        out["problems"] = problems
+        out["problems_i18n"] = {"de": [german(p) for p in problems]}
+    return out
 
 
 def _rpc(rid: Any, result: Dict[str, Any]) -> Dict[str, Any]:

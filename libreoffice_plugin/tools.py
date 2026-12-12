@@ -10,6 +10,7 @@ relative to the working folder and checked by libreoffice_plugin/policy.py; `_do
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -54,16 +55,22 @@ T: Dict[str, Tuple[str, str, str, Dict[str, Any]]] = {
     "office_slides": ("draw_page_list", READ, "Lists the slides of the active presentation.", {}),
     "office_add_slide": ("draw_slide_add", WRITE,
         "Adds a slide to the active presentation at position index (0-based: a new presentation already has slide 0, "
-        "so the next ones are index 1, 2, ...). Always give index.", {}),
+        "so the next ones are index 1, 2, ...), with a title and a text field (layout 'text'; 'title' for a title "
+        "slide, 'title_only', 'two_column_text', 'blank'). Then fill it with office_slide_text (role title / body, "
+        "same index as page_index).", {}),
+    "office_delete_slide": ("draw_slide_delete", WRITE,
+        "Removes slide index (0-based) from the active presentation -- e.g. an empty extra slide.", {}),
     "office_slide_text": ("draw_placeholder_set", WRITE,
-        "Sets the text of a slide's title or body placeholder in the active presentation.", {}),
-    "office_read_slide": ("draw_slide_read", READ, "Reads the texts on one slide of the active presentation.", {}),
+        "Sets the text of a slide's title or body (role) on slide page_index of the active presentation (0 = first "
+        "slide). Always give page_index -- without it every text lands on the first slide.", {}),
+    "office_read_slide": ("draw_slide_read", READ,
+        "Reads the texts on slide page_index of the active presentation (0 = first slide).", {}),
     "office_insert_image": ("image_insert", WRITE,
         "Inserts a picture from the working folder (image_path like 'Bilder/karte.png') into the active document.",
         {"image_path": "existing_picture"}),
     "office_save": ("doc_save", WRITE, "Saves the active document and hands the saved file on with the answer. Call "
-        "it when you are done changing a document -- only then does the person get the new version.",
-        {"path": DOCS}),
+        "it when you are done changing a document -- only then does the person get the new version. It saves where "
+        "the document is (another name: office_save_as).", {}),
     "office_save_as": ("doc_save_as", WRITE,
         "Saves the active document under another name in the working folder (target_path like 'Kopie.docx'); it "
         "then lives there, and the file is handed on with the answer.", {"target_path": DOCS}),
@@ -73,7 +80,29 @@ T: Dict[str, Tuple[str, str, str, Dict[str, Any]]] = {
     "office_close": ("doc_close", READ, "Closes the active document (save it first).", {}),
 }
 NELSON = {v[0]: k for k, v in T.items()}
+# found live 2026-12-11: without page_index Nelson writes to the "active" slide, which stays the first one headless --
+# all texts of a deck landed on slide 1, each over the last; the plugin's own check of the file showed it
+# found in the assistant's evals 2026-12-12: office_create without a path made a document that was never a file -- the
+# PDF was exported, the .docx the person asked for didn't exist
+PATH_NEEDS = {"office_create": "path"}
+NEEDS = {"office_slide_text": ("page_index",), "office_read_slide": ("page_index",), "office_add_slide": ("index",),
+         "office_delete_slide": ("index",)}
+# found live 2026-12-11: a slide Nelson adds has no placeholders ("available": []), so no text could be set on it --
+# the plugin gives it a layout right after adding it (draw_layout_set), 'text' (title + text field) unless asked
+LAYOUTS = ("text", "title", "title_only", "two_column_text", "blank")
 PATH_HINT = "a path inside the working folder, like 'Briefe/Einladung.odt' (no absolute paths)"
+
+
+def _there_are(folder: Path) -> str:
+    """The documents at the top of the working folder, for a refusal the model can recover from."""
+    try:
+        names = sorted(p.name for p in folder.iterdir()
+                       if p.is_file() and not p.name.startswith(".") and p.name.lower().endswith(OPEN))
+    except OSError:
+        return ""
+    if not names:
+        return " (it holds no documents yet)"
+    return " -- there are: " + ", ".join(names[:12]) + (" ..." if len(names) > 12 else "")
 
 
 def shape(upstream: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -91,6 +120,16 @@ def shape(upstream: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if arg in props:
                 props[arg]["description"] = PATH_HINT if arg != "image_path" else \
                     "a picture in the working folder, like 'Bilder/karte.png' (no addresses from the internet)"
+        if ours == "office_save":
+            props.pop("path", None)          # in place; another name: office_save_as
+        for arg in NEEDS.get(ours, ()):
+            schema["required"] = sorted(set(schema.get("required") or []) | {arg})
+        if ours in PATH_NEEDS and PATH_NEEDS[ours] in props:
+            schema["required"] = sorted(set(schema.get("required") or []) | {PATH_NEEDS[ours]})
+        if ours == "office_add_slide":
+            props["layout"] = {"type": "string", "enum": list(LAYOUTS),
+                               "description": "text (default: a title and a text field), title, title_only, "
+                                              "two_column_text or blank"}
         if "_document" in props:
             props["_document"] = {"type": "string",
                                   "description": "optional: another open document as 'id:<doc_id>' (office_info)"}
@@ -105,9 +144,25 @@ def rewrite(name: str, args: Dict[str, Any], folder: Path) -> Tuple[str, Dict[st
         raise Refused(f"unknown tool {name!r}")
     nelson, _, _, paths = T[name]
     out = dict(args)
+    for arg in NEEDS.get(name, ()):
+        if not isinstance(out.get(arg), int) or isinstance(out.get(arg), bool) or out[arg] < 0:
+            raise Refused(f"{arg}: required, the slide's number (0 = first slide)")
+    need = PATH_NEEDS.get(name)
+    if need and not (isinstance(out.get(need), str) and out[need].strip()):
+        raise Refused(f"{need}: required -- the file to save it as in the working folder, e.g. 'Einladung.docx' "
+                      "(.docx .xlsx .pptx for Word, Excel, PowerPoint; else .odt .ods .odp)")
     doc = out.get("_document")
+    if isinstance(doc, str) and re.fullmatch(r"[0-9a-f]{32}", doc):
+        # found in the assistant's evals 2026-12-12: Gemma 4 E4B passed the id office_create's answer showed -- the
+        # project's file_id (the assistant never sees LibreOffice's doc_id), so it means the document just made: the
+        # active one. Read as "id:<it>" it ended in document_not_found (office_letter 1/10).
+        del out["_document"]
+        doc = None
     if doc is not None and (not isinstance(doc, str) or not doc.startswith("id:") or len(doc) > 80):
-        raise Refused("_document: only 'id:<doc_id>' of an open document")
+        # found in the assistant's evals 2026-12-11: a small model (Gemma 4 E4B) put the file name here and got stuck
+        # on the bare refusal -- the message now says what to do instead
+        raise Refused("_document: leave it out -- every tool works on the active document (the one created or "
+                      "opened last); only for another open document 'id:<doc_id>' from office_info")
     for arg, kind in paths.items():
         if arg not in out or out[arg] in (None, ""):
             continue
@@ -119,12 +174,22 @@ def rewrite(name: str, args: Dict[str, Any], folder: Path) -> Tuple[str, Dict[st
         if kind == "existing":
             real = resolve(folder, v)
             if not real.is_file() or not real.name.lower().endswith(OPEN):
-                raise Refused(f"{arg}: no such document in the working folder")
+                raise Refused(f"{arg}: no such document in the working folder{_there_are(folder)}")
         elif kind == "existing_picture":
             real = resolve(folder, v)
             if not real.is_file() or not real.name.lower().endswith(PICTURES):
                 raise Refused(f"{arg}: no such picture in the working folder ({', '.join(PICTURES)})")
         else:
             real = resolve_new(folder, v, kind)
+            if name == "office_create" and real.exists():
+                # never over a file that is there (found live 2026-12-11 with a deck made twice under one name)
+                raise Refused(f"{v} exists already -- open it with office_open, or pick another name")
         out[arg] = str(real)
+    if name == "office_save":
+        out.pop("path", None)            # saving is in place; another name is office_save_as
+    if name == "office_add_slide":
+        layout = out.pop("layout", None) or "text"
+        if layout not in LAYOUTS:
+            raise Refused(f"layout: one of {', '.join(LAYOUTS)}")
+        out["_layout"] = layout          # the app sets it right after adding the slide (not passed to Nelson)
     return nelson, out

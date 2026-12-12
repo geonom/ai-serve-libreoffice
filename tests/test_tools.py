@@ -71,3 +71,59 @@ def test_a_link_inside_the_working_folder_pointing_out_is_refused(work):
 
 def test_an_open_documents_id_is_fine(work):
     assert rewrite("office_read_text", {"_document": "id:abc123"}, work) == ("text_read", {"_document": "id:abc123"})
+
+
+def test_create_never_overwrites_and_save_is_in_place(work):
+    with pytest.raises(Refused, match="exists already"):
+        rewrite("office_create", {"doc_type": "writer", "path": "Briefe/alt.odt"}, work)
+    assert rewrite("office_save", {"path": "Briefe/alt.odt"}, work) == ("doc_save", {})
+
+
+def test_slide_text_needs_its_slide(work):
+    with pytest.raises(Refused, match="page_index"):
+        rewrite("office_slide_text", {"text": "Lebensweise", "role": "body"}, work)
+    assert rewrite("office_slide_text", {"text": "x", "page_index": 1}, work) == ("draw_placeholder_set", {"text": "x", "page_index": 1})
+    up = [{"name": "draw_placeholder_set", "inputSchema": {"type": "object", "properties": {"page_index": {"type": "integer"}}}}]
+    assert shape(up)[0]["inputSchema"]["required"] == ["page_index"]
+
+
+def test_a_new_slide_gets_a_layout_with_title_and_text(work):
+    assert rewrite("office_add_slide", {"index": 1}, work) == ("draw_slide_add", {"index": 1, "_layout": "text"})
+    assert rewrite("office_add_slide", {"index": 2, "layout": "title_only"}, work)[1]["_layout"] == "title_only"
+    with pytest.raises(Refused):
+        rewrite("office_add_slide", {"index": 1, "layout": "fancy"}, work)
+    with pytest.raises(Refused):
+        rewrite("office_add_slide", {}, work)
+
+
+def test_refusals_say_what_to_do_instead(work):
+    # found in the assistant's evals 2026-12-11: Gemma 4 E4B passed the file name as _document and opened names that
+    # weren't there, and stopped on the bare refusals
+    with pytest.raises(Refused, match="leave it out"):
+        rewrite("office_export_pdf", {"path": "x.pdf", "_document": "Einladung.docx"}, work)
+    with pytest.raises(Refused, match="there are: alt.odt"):
+        rewrite("office_open", {"file_path": "Briefe/fehlt.odt"}, work.parent / "Office" / "Briefe")
+
+
+def test_a_new_document_needs_its_file_name(work):
+    # the assistant's evals 2026-12-12: office_create without a path -- a PDF came out, the .docx never existed
+    with pytest.raises(Refused, match="path: required"):
+        rewrite("office_create", {"doc_type": "writer", "content": "Einladung"}, work)
+    up = [{"name": "doc_create", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}}}]
+    assert "path" in shape(up)[0]["inputSchema"]["required"]
+
+
+def test_a_file_url_with_an_umlaut_is_decoded():
+    # the assistant's evals 2026-12-12: "Eulen_Präsentation.pptx" saved, never handed on (the URL is percent-encoded)
+    from libreoffice_plugin.app import file_url_path
+    assert file_url_path("file:///home/me/Office/Eulen_Pr%C3%A4sentation.pptx") == "/home/me/Office/Eulen_Präsentation.pptx"
+    assert file_url_path("private:factory/simpress") is None
+
+
+def test_a_bare_hex_id_means_the_active_document(work):
+    # what the assistant sees after office_create is the project's file_id, not LibreOffice's doc_id: treating it as
+    # "id:<it>" ended in document_not_found (evals 2026-12-12, E4B office_letter 1/10)
+    out = rewrite("office_export_pdf", {"path": "a.pdf", "_document": "811ace77bb3b447ba1cc98a6188912bd"}, work)[1]
+    assert "_document" not in out
+    assert rewrite("office_add_slide", {"index": 1, "_document": "id:6137d79f83b64ec6b598cb70e7f96891"}, work)[1][
+        "_document"] == "id:6137d79f83b64ec6b598cb70e7f96891"
